@@ -35,9 +35,6 @@ if [ "$SHELL" != "$(which zsh)" ]; then
     chsh -s "$(which zsh)"
 fi
 
-# Create required subfolders
-"$SCRIPT_DIR/scripts/create-subfolders.sh"
-
 # Install VS Code extensions
 "$SCRIPT_DIR/scripts/vscode/install-extensions.sh"
 
@@ -87,12 +84,19 @@ LINUX_PACKAGES=(
     bin-linux
 )
 
+# Keep every target directory real before Stow creates links inside it.
+"$SCRIPT_DIR/scripts/create-subfolders.sh" "${SHARED_PACKAGES[@]}" "${LINUX_PACKAGES[@]}"
+
 # Stow shared packages
 for pkg in "${SHARED_PACKAGES[@]}"; do
     if [ -d "$pkg" ]; then
         cleanup_broken_symlinks "$pkg"
         echo "  Stowing $pkg..."
-        stow -t ~ -R --adopt --override='.*' "$pkg"
+        if git -C "$SCRIPT_DIR" ls-files -s -- "$pkg" | grep -q '^160000 '; then
+            stow -t ~ -R --adopt --override='.*' "$pkg"
+        else
+            stow -t ~ -R --no-folding --adopt --override='.*' "$pkg"
+        fi
     fi
 done
 
@@ -101,7 +105,11 @@ for pkg in "${LINUX_PACKAGES[@]}"; do
     if [ -d "$pkg" ]; then
         cleanup_broken_symlinks "$pkg"
         echo "  Stowing $pkg (Linux-specific)..."
-        stow -t ~ -R --adopt --override='.*' "$pkg"
+        if git -C "$SCRIPT_DIR" ls-files -s -- "$pkg" | grep -q '^160000 '; then
+            stow -t ~ -R --adopt --override='.*' "$pkg"
+        else
+            stow -t ~ -R --no-folding --adopt --override='.*' "$pkg"
+        fi
     fi
 done
 

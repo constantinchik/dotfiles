@@ -50,9 +50,6 @@ set_default_shell_to_brew_zsh() {
 
 set_default_shell_to_brew_zsh
 
-# Create required subfolders
-"$SCRIPT_DIR/scripts/create-subfolders.sh"
-
 # Install VS Code extensions
 "$SCRIPT_DIR/scripts/vscode/install-extensions.sh"
 
@@ -133,13 +130,19 @@ else
     MACOS_PACKAGES+=(opencode)
 fi
 
+# Keep every target directory real before Stow creates links inside it.
+"$SCRIPT_DIR/scripts/create-subfolders.sh" "${SHARED_PACKAGES[@]}" "${MACOS_PACKAGES[@]}"
 
 # Stow shared packages
 for pkg in "${SHARED_PACKAGES[@]}"; do
     if [ -d "$pkg" ]; then
         cleanup_broken_symlinks "$pkg"
         echo "  Stowing $pkg..."
-        stow -t ~ -R --adopt --override='.*' "$pkg"
+        if git -C "$SCRIPT_DIR" ls-files -s -- "$pkg" | grep -q '^160000 '; then
+            stow -t ~ -R --adopt --override='.*' "$pkg"
+        else
+            stow -t ~ -R --no-folding --adopt --override='.*' "$pkg"
+        fi
     fi
 done
 
@@ -148,7 +151,11 @@ for pkg in "${MACOS_PACKAGES[@]}"; do
     if [ -d "$pkg" ]; then
         cleanup_broken_symlinks "$pkg"
         echo "  Stowing $pkg (macOS-specific)..."
-        stow -t ~ -R --adopt --override='.*' "$pkg"
+        if git -C "$SCRIPT_DIR" ls-files -s -- "$pkg" | grep -q '^160000 '; then
+            stow -t ~ -R --adopt --override='.*' "$pkg"
+        else
+            stow -t ~ -R --no-folding --adopt --override='.*' "$pkg"
+        fi
     fi
 done
 

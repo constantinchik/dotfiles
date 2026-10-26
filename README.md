@@ -22,6 +22,11 @@ This repository uses [GNU Stow](https://www.gnu.org/software/stow/) with separat
 packages for each application. OS-specific configurations are separated into
 their own packages.
 
+The install scripts derive target directories from the selected Stow packages
+and keep them as real directories. Stow links tracked files inside them, so
+applications can write generated files without adding them to this repository.
+The Neovim Git submodule remains linked as a directory.
+
 ```
 dotfiles/
 ├── bin/              # Shared personal scripts (~/.local/bin)
