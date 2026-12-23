@@ -1,29 +1,27 @@
 gui:
   theme:
     activeBorderColor:
-      - "#c4a7e7"  # iris
+      - "#c4a7e7" # iris
       - bold
     inactiveBorderColor:
-      - "#6e6a86"  # muted
+      - "#6e6a86" # muted
     optionsTextColor:
-      - "#c4a7e7"  # iris
+      - "#c4a7e7" # iris
     selectedLineBgColor:
-      - "#26233a"  # surface
+      - "#26233a" # surface
     cherryPickedCommitBgColor:
-      - "#403d52"  # overlay
+      - "#403d52" # overlay
     cherryPickedCommitFgColor:
-      - "#c4a7e7"  # iris
+      - "#c4a7e7" # iris
     unstagedChangesColor:
-      - "#eb6f92"  # love
+      - "#eb6f92" # love
     defaultFgColor:
-      - "#e0def4"  # text
+      - "#e0def4" # text
     searchingActiveBorderColor:
-      - "#f6c177"  # gold
-
+      - "#f6c177" # gold
   authorColors:
-    "*": "#ebbcba"  # rose
-
+    "*": "#ebbcba" # rose
 git:
-  paging:
-    colorArg: always
-    useConfig: true
+  pagers:
+    - colorArg: always
+      useConfig: true
