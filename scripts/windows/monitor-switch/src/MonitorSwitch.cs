@@ -1,4 +1,4 @@
-﻿// monitor-switch: moves the LG OLED between this PC (DisplayPort) and the Mac (HDMI 1)
+// monitor-switch: moves the LG OLED between this PC (DisplayPort) and the Mac (HDMI 1)
 // when the USB switch moves the Glove80 / its small USB hub.
 //
 //   monitor-switch.exe            watch USB (started at login); on shutdown (not restart) send the OLED to the Mac
@@ -25,7 +25,7 @@ static class App
     const int ReadsWindows = 7, ReadsMac = 6;     // what VCP 0xF4 reads back on each input
     // "At this PC" while ANY of these is present, so one unplugged or frozen device can't trigger a switch.
     static readonly string[] Triggers = { @"USB\VID_16C0&PID_27DB\", @"USB\VID_1A40&PID_0101\" }; // Glove80, small hub
-    const int StartupGraceSec = 30, ResumeGraceSec = 20, SettleMs = 1500, WakeCheckMs = 3000;
+    const int StartupGraceSec = 30, ResumeGraceSec = 20, SettleMs = 1500, WakeCheckMs = 3000, WakeWatchSec = 60;
 
     static readonly string Dir = AppDomain.CurrentDomain.BaseDirectory;
     static readonly string LogPath = Path.Combine(Dir, "log.txt");
@@ -215,9 +215,9 @@ static class App
             wake.Tick += delegate
             {
                 bool here = TriggerPresent();
-                if (!here && ++wakeChecks < 10) { wake.Interval = 1000; return; } // USB may still be coming back
+                if (!here && ++wakeChecks < WakeWatchSec) { wake.Interval = 1000; return; } // USB can take ~15 s to come back after wake
                 wake.Stop(); wake.Interval = WakeCheckMs; wakeChecks = 0;
-                if (!here) { Log("after wake: Glove80/hub not at this PC; leaving the OLED alone"); return; }
+                if (!here) { Log("after wake: Glove80/hub not at this PC within " + WakeWatchSec + "s; leaving the OLED alone"); return; }
                 Log("after wake: Glove80/hub at this PC -> OLED to Windows");
                 int g; lock (genLock) { g = ++gen; }
                 ThreadPool.QueueUserWorkItem(delegate { lock (this) { SwitchOled(false, delegate { lock (genLock) { return g == gen; } }); } });
@@ -257,7 +257,7 @@ static class App
             else if (m.Msg == WM_POWERBROADCAST)
             {
                 int e = m.WParam.ToInt32();
-                if (e == PBT_APMSUSPEND) { quietUntil = DateTime.MaxValue; Log("going to sleep"); }
+                if (e == PBT_APMSUSPEND) { quietUntil = DateTime.MaxValue; wake.Stop(); Log("going to sleep"); }
                 else if (e == PBT_APMRESUMEAUTOMATIC || e == PBT_APMRESUMESUSPEND)
                 {
                     quietUntil = DateTime.Now.AddSeconds(ResumeGraceSec);
