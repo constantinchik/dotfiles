@@ -38,8 +38,7 @@ fi
 # Install VS Code extensions
 "$SCRIPT_DIR/scripts/vscode/install-extensions.sh"
 
-# Install Claude Code plugins
-"$SCRIPT_DIR/scripts/claude/install-plugins.sh"
+# Claude configuration is managed separately in the private agent-config package.
 
 # Clean up broken symlinks that would conflict with stow
 cleanup_broken_symlinks() {
@@ -113,8 +112,7 @@ for pkg in "${LINUX_PACKAGES[@]}"; do
     fi
 done
 
-# Restore any adopted files
-git checkout .
+# Preserve local changes; do not reset the checkout after Stow.
 
 # Enable SSH server (idempotent)
 if command -v systemctl &> /dev/null; then
@@ -128,5 +126,7 @@ fi
 
 # Setup SSH keys (optional, interactive)
 "$SCRIPT_DIR/scripts/setup-ssh-keys.sh"
+
+# Agent skills are managed separately with GNU Stow from agent-config.
 
 echo "Linux dotfiles installation complete!"

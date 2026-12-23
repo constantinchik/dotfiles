@@ -53,8 +53,7 @@ set_default_shell_to_brew_zsh
 # Install VS Code extensions
 "$SCRIPT_DIR/scripts/vscode/install-extensions.sh"
 
-# Install Claude Code plugins
-"$SCRIPT_DIR/scripts/claude/install-plugins.sh"
+# Claude configuration is managed separately in the private agent-config package.
 
 # Clean up broken symlinks that would conflict with stow
 cleanup_broken_symlinks() {
@@ -114,7 +113,6 @@ detect_server_environment() {
 MACOS_PACKAGES=(
     zsh-macos
     yabai
-    claude
     ghostty
     bin-macos
 )
@@ -159,9 +157,7 @@ for pkg in "${MACOS_PACKAGES[@]}"; do
     fi
 done
 
-# Restore repo files that --adopt may have overwritten with pre-existing configs
-echo "Restoring dotfiles to repo versions..."
-git -C "$SCRIPT_DIR" checkout .
+# Preserve local changes; do not reset the checkout after Stow.
 
 # Apply macOS settings
 if [ "$MACOS_SETTINGS" = true ]; then
@@ -172,6 +168,8 @@ elif [ -z "$MACOS_SETTINGS" ]; then
         "$SCRIPT_DIR/scripts/macos/set-macos-settings.sh"
     fi
 fi
+
+# Agent skills are managed separately with GNU Stow from agent-config.
 
 echo "macOS dotfiles installation complete!"
 
