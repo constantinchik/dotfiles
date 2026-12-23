@@ -5,7 +5,7 @@ Normalizes all pages to a uniform size (US Letter by default).
 
 Requirements: pip3 install PyMuPDF Pillow img2pdf
 
-Usage: python3 compress_pdf.py <input.pdf> [target_mb] [--page-size letter|a4|original]
+Usage: python3 compress_pdf.py <input.pdf> [target_mb] [--page-size letter|a4|original|keep]
 """
 
 import sys
@@ -57,7 +57,8 @@ def compress_pdf(input_path, target_mb=4, page_size="letter"):
     Args:
         input_path: Path to input PDF
         target_mb: Target max size in MB (macOS base-10, 1MB = 1,000,000 bytes)
-        page_size: "letter", "a4", or "original" (use majority page size)
+        page_size: "letter", "a4", "original" (use majority page size),
+                   or "keep" (preserve each page's own size and orientation)
 
     Returns:
         output_path: Path to compressed PDF
@@ -73,7 +74,13 @@ def compress_pdf(input_path, target_mb=4, page_size="letter"):
     print(f"Input: {input_size/1_000_000:.2f} MB, {doc.page_count} pages")
 
     # Determine target page size
-    if page_size == "original":
+    keep = page_size == "keep"
+    if keep:
+        w_pt = h_pt = w_mm = h_mm = None
+        sizes = sorted({(round(doc[i].rect.width), round(doc[i].rect.height))
+                        for i in range(doc.page_count)})
+        print(f"Keeping each page's original size ({len(sizes)} distinct: {sizes})")
+    elif page_size == "original":
         w_pt, h_pt = detect_majority_size(doc)
         w_mm = w_pt / 72 * 25.4
         h_mm = h_pt / 72 * 25.4
@@ -92,7 +99,7 @@ def compress_pdf(input_path, target_mb=4, page_size="letter"):
         # Prefer higher DPI — it preserves detail better
         for dpi in [150, 130, 120, 110, 100]:
             for quality in [85, 75, 65, 55, 45]:
-                size, paths = _render_pages(doc, tmpdir, dpi, quality, w_pt, h_pt)
+                size, paths = _render_pages(doc, tmpdir, dpi, quality, w_pt, h_pt, keep)
                 print(f"  DPI={dpi}, quality={quality}: {size/1_000_000:.2f} MB")
 
                 if size < target_bytes:
@@ -110,11 +117,15 @@ def compress_pdf(input_path, target_mb=4, page_size="letter"):
         print(f"\nSelected: DPI={dpi}, quality={quality}, est. size={est_size/1_000_000:.2f} MB")
 
         # Assemble PDF — img2pdf embeds JPEG directly (no re-encoding)
-        layout_size = (img2pdf.mm_to_pt(w_mm), img2pdf.mm_to_pt(h_mm))
-        layout = img2pdf.get_layout_fun(layout_size)
+        if keep:
+            # Each JPEG carries its own DPI, so img2pdf sizes each page individually
+            payload = img2pdf.convert(jpg_paths)
+        else:
+            layout_size = (img2pdf.mm_to_pt(w_mm), img2pdf.mm_to_pt(h_mm))
+            payload = img2pdf.convert(jpg_paths, layout_fun=img2pdf.get_layout_fun(layout_size))
 
         with open(output_path, "wb") as f:
-            f.write(img2pdf.convert(jpg_paths, layout_fun=layout))
+            f.write(payload)
 
         final_size = os.path.getsize(output_path)
 
@@ -123,7 +134,10 @@ def compress_pdf(input_path, target_mb=4, page_size="letter"):
         print(f"Target: {target_mb} MB ({target_bytes:,} bytes)")
         print(f"Under target: {'YES' if final_size < target_bytes else 'NO'}")
         print(f"Pages: {doc.page_count} | DPI: {dpi} | JPEG quality: {quality}")
-        print(f"Page size: {w_mm:.0f} x {h_mm:.0f} mm")
+        if keep:
+            print("Page size: preserved per page")
+        else:
+            print(f"Page size: {w_mm:.0f} x {h_mm:.0f} mm")
 
         if final_size >= target_bytes:
             print("WARNING: Final size exceeds target!")
@@ -136,11 +150,15 @@ def compress_pdf(input_path, target_mb=4, page_size="letter"):
         doc.close()
 
 
-def _render_pages(doc, tmpdir, dpi, quality, target_w_pt, target_h_pt):
-    """Render all pages to JPEG at given DPI/quality, normalized to target size."""
+def _render_pages(doc, tmpdir, dpi, quality, target_w_pt, target_h_pt, keep=False):
+    """Render all pages to JPEG at given DPI/quality.
+
+    Normalized to target size, or — when keep is True — at each page's own size.
+    """
     scale = dpi / 72.0
-    target_w_px = int(target_w_pt * scale)
-    target_h_px = int(target_h_pt * scale)
+    if not keep:
+        target_w_px = int(target_w_pt * scale)
+        target_h_px = int(target_h_pt * scale)
 
     jpg_paths = []
     total_size = 0
@@ -149,24 +167,30 @@ def _render_pages(doc, tmpdir, dpi, quality, target_w_pt, target_h_pt):
         page = doc[i]
         page_rect = page.rect
 
-        # Scale to fit within target pixel dimensions (maintain aspect ratio)
-        sx = target_w_px / page_rect.width
-        sy = target_h_px / page_rect.height
-        page_scale = min(sx, sy)
+        if keep:
+            page_scale = scale
+        else:
+            # Scale to fit within target pixel dimensions (maintain aspect ratio)
+            sx = target_w_px / page_rect.width
+            sy = target_h_px / page_rect.height
+            page_scale = min(sx, sy)
 
         mat = fitz.Matrix(page_scale, page_scale)
         pix = page.get_pixmap(matrix=mat, alpha=False)
 
         img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
 
-        # Center on white canvas of exact target dimensions
-        canvas = Image.new("RGB", (target_w_px, target_h_px), (255, 255, 255))
-        x_off = (target_w_px - img.width) // 2
-        y_off = (target_h_px - img.height) // 2
-        canvas.paste(img, (x_off, y_off))
+        if keep:
+            canvas = img
+        else:
+            # Center on white canvas of exact target dimensions
+            canvas = Image.new("RGB", (target_w_px, target_h_px), (255, 255, 255))
+            x_off = (target_w_px - img.width) // 2
+            y_off = (target_h_px - img.height) // 2
+            canvas.paste(img, (x_off, y_off))
 
         jpg_path = os.path.join(tmpdir, f"page_{i:03d}.jpg")
-        canvas.save(jpg_path, "JPEG", quality=quality, optimize=True)
+        canvas.save(jpg_path, "JPEG", quality=quality, optimize=True, dpi=(dpi, dpi))
         total_size += os.path.getsize(jpg_path)
         jpg_paths.append(jpg_path)
 
@@ -175,7 +199,7 @@ def _render_pages(doc, tmpdir, dpi, quality, target_w_pt, target_h_pt):
 
 if __name__ == "__main__":
     if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):
-        print(f"Usage: {sys.argv[0]} <input.pdf> [target_mb] [--page-size letter|a4|original]")
+        print(f"Usage: {sys.argv[0]} <input.pdf> [target_mb] [--page-size letter|a4|original|keep]")
         sys.exit(0 if "--help" in sys.argv or "-h" in sys.argv else 1)
 
     input_pdf = sys.argv[1]
