@@ -1,7 +1,8 @@
-// monitor-switch: moves the LG OLED between this PC (DisplayPort) and the Mac (HDMI 1)
+﻿// monitor-switch: moves the LG OLED between this PC (DisplayPort) and the Mac (HDMI 1)
 // when the USB switch moves the Glove80 / its small USB hub.
 //
-//   monitor-switch.exe            watch USB (started at login)
+//   monitor-switch.exe            watch USB (started at login); on shutdown (not restart) send the OLED to the Mac
+//   monitor-switch.exe boot       at power-up (boot task, before login): OLED to this PC if the USB switch is here
 //   monitor-switch.exe status     show OLED input reading and whether the trigger is present
 //   monitor-switch.exe windows    switch the OLED to this PC now
 //   monitor-switch.exe mac        switch the OLED to the Mac now
@@ -103,11 +104,13 @@ static class App
     public static int Reading() { Output o = FindOled(); return o == null ? -1 : Ddc.GetVcp(o, 0xF4); }
 
     // Switch the OLED; stillWanted() returning false cancels (the switch was clicked again).
-    public static bool SwitchOled(bool toMac, Func<bool> stillWanted)
+    public static bool SwitchOled(bool toMac, Func<bool> stillWanted) { return SwitchOled(toMac, stillWanted, 8, 2000); }
+
+    public static bool SwitchOled(bool toMac, Func<bool> stillWanted, int tries, int waitMs)
     {
         string name = toMac ? "Mac (HDMI 1)" : "Windows (DisplayPort)";
         ushort send = toMac ? ToMac : ToWindows; int want = toMac ? ReadsMac : ReadsWindows;
-        for (int i = 1; i <= 8; i++)
+        for (int i = 1; i <= tries; i++)
         {
             if (!stillWanted()) { Log("OLED: cancelled"); return false; }
             Output o = FindOled();
@@ -115,7 +118,7 @@ static class App
             int c = Ddc.GetVcp(o, 0xF4);
             if (c == want) { Log("OLED: on " + name); return true; }
             Ddc.SetVcp(o, 0x50, 0xF4, send);
-            Thread.Sleep(2000);
+            Thread.Sleep(waitMs);
             int n = Ddc.GetVcp(o, 0xF4);
             if (n == want) { Log("OLED: switched to " + name + " (reading " + c + " -> " + n + ", try " + i + ")"); return true; }
         }
@@ -123,11 +126,48 @@ static class App
         return false;
     }
 
+    // ---- shutdown and power-up ----
+
+    // Windows logs event 1074 ("power off" / "restart") when a shutdown starts, before apps are told.
+    static bool IsRestart()
+    {
+        try
+        {
+            string q = "*[System[EventID=1074 and TimeCreated[timediff(@SystemTime) <= 600000]]]";
+            using (System.Diagnostics.Eventing.Reader.EventLogReader r = new System.Diagnostics.Eventing.Reader.EventLogReader(
+                new System.Diagnostics.Eventing.Reader.EventLogQuery("System", System.Diagnostics.Eventing.Reader.PathType.LogName, q) { ReverseDirection = true }))
+            using (System.Diagnostics.Eventing.Reader.EventRecord e = r.ReadEvent())
+            {
+                if (e == null || e.Properties.Count < 5) return false;
+                return string.Equals(e.Properties[4].Value as string, "restart", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        catch { return false; }
+    }
+
+    // Boot task (runs as SYSTEM before login): take the OLED only if the USB switch is at this PC.
+    static int Boot()
+    {
+        Log("boot: power-up check");
+        // USB devices and the display driver come up a little after the task starts: wait for them.
+        bool here = false;
+        for (int i = 0; i < 30 && !(here = TriggerPresent()); i++) Thread.Sleep(1000);
+        if (!here) { Log("boot: Glove80/hub not at this PC; leaving the OLED alone"); return 0; }
+        for (int i = 0; i < 60; i++)
+        {
+            try { if (FindOled() != null) break; } catch { }
+            Thread.Sleep(1000);
+        }
+        return SwitchOled(false, delegate { return true; }) ? 0 : 1;
+    }
+
     // ---- watcher ----
     class Watcher : NativeWindow
     {
         const int WM_DEVICECHANGE = 0x219, DBT_DEVNODES_CHANGED = 7, DBT_DEVICEARRIVAL = 0x8000, DBT_DEVICEREMOVECOMPLETE = 0x8004;
         const int WM_POWERBROADCAST = 0x218, PBT_APMSUSPEND = 4, PBT_APMRESUMESUSPEND = 7, PBT_APMRESUMEAUTOMATIC = 0x12;
+        const int WM_QUERYENDSESSION = 0x11, WM_ENDSESSION = 0x16;
+        const long ENDSESSION_LOGOFF = 0x80000000;
 
         bool state;
         DateTime quietUntil;
@@ -177,6 +217,27 @@ static class App
                 int e = m.WParam.ToInt32();
                 if (e == DBT_DEVICEARRIVAL || e == DBT_DEVICEREMOVECOMPLETE) Log("USB device " + (e == DBT_DEVICEARRIVAL ? "arrived" : "removed"));
                 if (e == DBT_DEVNODES_CHANGED || e == DBT_DEVICEARRIVAL || e == DBT_DEVICEREMOVECOMPLETE) { settle.Stop(); settle.Start(); }
+            }
+            else if (m.Msg == WM_QUERYENDSESSION)
+            {
+                quietUntil = DateTime.MaxValue; // devices disappearing during shutdown are not a click
+                m.Result = new IntPtr(1);
+                return;
+            }
+            else if (m.Msg == WM_ENDSESSION)
+            {
+                if (m.WParam != IntPtr.Zero && (m.LParam.ToInt64() & ENDSESSION_LOGOFF) == 0)
+                {
+                    if (IsRestart()) Log("restarting: leaving the OLED alone");
+                    else
+                    {
+                        Log("shutting down -> OLED to Mac");
+                        try { SwitchOled(true, delegate { return true; }, 2, 1200); } catch (Exception e) { Log("shutdown switch failed: " + e.Message); }
+                    }
+                }
+                else if (m.WParam == IntPtr.Zero) quietUntil = DateTime.Now.AddSeconds(ResumeGraceSec); // shutdown cancelled
+                m.Result = IntPtr.Zero;
+                return;
             }
             else if (m.Msg == WM_POWERBROADCAST)
             {
@@ -238,7 +299,9 @@ static class App
                         return 0;
                     case "windows": return SwitchOled(false, delegate { return true; }) ? 0 : 1;
                     case "mac": return SwitchOled(true, delegate { return true; }) ? 0 : 1;
-                    default: Console.WriteLine("use: monitor-switch [status | windows | mac]"); return 2;
+                    case "boot": return Boot();
+                    case "shutdown-type": Console.WriteLine("latest shutdown in the last 10 min was a restart: " + IsRestart()); return 0;
+                    default: Console.WriteLine("use: monitor-switch [status | windows | mac | boot]"); return 2;
                 }
             }
             catch (Exception e) { Console.WriteLine("error: " + e.Message); return 1; }

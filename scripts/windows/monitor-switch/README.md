@@ -3,14 +3,22 @@
 Switches the LG OLED between the Windows PC and the Mac when the USB switch moves the small
 USB hub (Glove80). Runs on Windows only; nothing is needed on the Mac.
 
-    powershell -ExecutionPolicy Bypass -File scripts\windows\monitor-switch\install.ps1    # build, start, start at login
+    powershell -ExecutionPolicy Bypass -File scripts\windows\monitor-switch\install.ps1    # build, start, start at login, power-up task
     %USERPROFILE%\monitor-switch\monitor-switch.exe status|windows|mac
-    powershell -ExecutionPolicy Bypass -File %USERPROFILE%\monitor-switch\uninstall.ps1      # stop, remove from login, delete
+    powershell -ExecutionPolicy Bypass -File %USERPROFILE%\monitor-switch\uninstall.ps1      # remove everything
 
-Log: `%USERPROFILE%\monitor-switch\log.txt`. After editing `src\*.cs`, run `install.ps1` again.
+After editing `src\*.cs`, run `install.ps1` again. It is built with the C# compiler that ships
+with Windows (.NET Framework 4); nothing is downloaded. Two pieces start it:
 
-It is built with the C# compiler that ships with Windows (.NET Framework 4), so nothing is
-installed and no admin rights are needed. It starts from a shortcut in the Startup folder.
+| Piece | Starts | Runs as | Does | Log |
+|---|---|---|---|---|
+| Watcher | at login, Startup-folder shortcut | you | follows USB clicks; on **shutdown** (not restart or logoff) sends the OLED to the Mac | `%USERPROFILE%\monitor-switch\log.txt` |
+| Power-up task `monitor-switch boot` | at boot, before login (Task Scheduler) | SYSTEM | if the Glove80/hub is at this PC, OLED to Windows; otherwise leaves it | `C:\Program Files\monitor-switch\log.txt` |
+
+The power-up task needs one admin prompt during install. It runs a copy in Program Files so
+that only admins can change the program SYSTEM runs. Restart vs shutdown is read from the
+System log (event 1074, "restart" / "power off"). Fast Startup must stay off, or the boot
+task won't run on power-up (it was off when this was set up).
 
 | Monitor | Windows | Mac |
 |---|---|---|
@@ -22,8 +30,9 @@ installed and no admin rights are needed. It starts from a shortcut in the Start
 - **Trigger:** "at this PC" while the Glove80 (`USB\VID_16C0&PID_27DB`) or its small hub
   (`USB\VID_1A40&PID_0101`) is present, so one unplugged device can't trigger a switch.
   The MiniFuse is ignored because it sometimes freezes.
-- **Only real clicks:** changes are ignored for 30 s after start and from sleep until 20 s
-  after wake; the USB state is just re-read then.
+- **Only real clicks:** USB changes are ignored for 30 s after start, from sleep until 20 s
+  after wake, and during shutdown; the USB state is just re-read then. Power-up and shutdown
+  are handled separately (table above).
 - **Command:** the OLED ignores the standard input command. It needs LG's VCP 0xF4 sent from
   source address 0x50. Windows' monitor API (dxva2) always sends 0x51, so this talks DDC/CI
   over the NVIDIA driver's I2C (NvAPI) instead: **NVIDIA GPU required.**
