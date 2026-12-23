@@ -24,7 +24,15 @@ $s.Save()
 Start-Process -FilePath $exe -WorkingDirectory $dir
 Write-Host "Watcher installed in $dir, running, and set to start at login."
 
-# Power-up task: needs admin once.
+# Power-up task: needs admin. Skip the prompt when the installed copy is already this build.
+# (Builds aren't byte-identical, so compare a fingerprint of the source instead.)
+$build = (Get-ChildItem (Join-Path $src 'src\*.cs') | Sort-Object Name | ForEach-Object { (Get-FileHash $_.FullName).Hash }) -join ''
+Set-Content (Join-Path $dir 'build.txt') $build
+$bootBuild = Join-Path $env:ProgramFiles 'monitor-switch\build.txt'
+if ((Test-Path $bootBuild) -and (Get-Content $bootBuild -Raw).Trim() -eq $build) {
+    Write-Host "Power-up task already up to date."
+    return
+}
 Write-Host "Installing the power-up task (Windows will ask for admin rights)..."
 try {
     $p = Start-Process powershell -Verb RunAs -Wait -PassThru -ArgumentList @(

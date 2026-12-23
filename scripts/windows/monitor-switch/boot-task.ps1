@@ -15,6 +15,8 @@ if ($Remove) {
 
 New-Item -ItemType Directory -Force $dir | Out-Null
 Copy-Item $Exe (Join-Path $dir 'monitor-switch.exe') -Force
+$b = Join-Path (Split-Path $Exe) 'build.txt'
+if (Test-Path $b) { Copy-Item $b (Join-Path $dir 'build.txt') -Force }
 $action = New-ScheduledTaskAction -Execute (Join-Path $dir 'monitor-switch.exe') -Argument 'boot' -WorkingDirectory $dir
 $trigger = New-ScheduledTaskTrigger -AtStartup
 $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest

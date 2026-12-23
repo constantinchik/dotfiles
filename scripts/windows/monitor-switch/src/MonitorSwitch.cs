@@ -25,7 +25,7 @@ static class App
     const int ReadsWindows = 7, ReadsMac = 6;     // what VCP 0xF4 reads back on each input
     // "At this PC" while ANY of these is present, so one unplugged or frozen device can't trigger a switch.
     static readonly string[] Triggers = { @"USB\VID_16C0&PID_27DB\", @"USB\VID_1A40&PID_0101\" }; // Glove80, small hub
-    const int StartupGraceSec = 30, ResumeGraceSec = 20, SettleMs = 1500;
+    const int StartupGraceSec = 30, ResumeGraceSec = 20, SettleMs = 1500, WakeCheckMs = 3000;
 
     static readonly string Dir = AppDomain.CurrentDomain.BaseDirectory;
     static readonly string LogPath = Path.Combine(Dir, "log.txt");
@@ -175,6 +175,8 @@ static class App
         readonly object genLock = new object();
         readonly System.Windows.Forms.Timer settle = new System.Windows.Forms.Timer();
         readonly System.Windows.Forms.Timer poll = new System.Windows.Forms.Timer();
+        readonly System.Windows.Forms.Timer wake = new System.Windows.Forms.Timer();
+        int wakeChecks;
         bool pollNoticed;
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -207,6 +209,19 @@ static class App
                 else pollNoticed = false;
             };
             poll.Start();
+            // After wake: a USB click can't wake this PC, so the click may have happened during sleep, or the
+            // OLED may have wandered to the Mac while there was no picture. If the Glove80/hub is here, take it.
+            wake.Interval = WakeCheckMs;
+            wake.Tick += delegate
+            {
+                bool here = TriggerPresent();
+                if (!here && ++wakeChecks < 10) { wake.Interval = 1000; return; } // USB may still be coming back
+                wake.Stop(); wake.Interval = WakeCheckMs; wakeChecks = 0;
+                if (!here) { Log("after wake: Glove80/hub not at this PC; leaving the OLED alone"); return; }
+                Log("after wake: Glove80/hub at this PC -> OLED to Windows");
+                int g; lock (genLock) { g = ++gen; }
+                ThreadPool.QueueUserWorkItem(delegate { lock (this) { SwitchOled(false, delegate { lock (genLock) { return g == gen; } }); } });
+            };
             Log("started; trigger " + (state ? "present (at this PC)" : "absent (at the Mac)") + "; ignoring changes for " + StartupGraceSec + "s");
         }
 
@@ -246,8 +261,9 @@ static class App
                 else if (e == PBT_APMRESUMEAUTOMATIC || e == PBT_APMRESUMESUSPEND)
                 {
                     quietUntil = DateTime.Now.AddSeconds(ResumeGraceSec);
-                    Log("woke up; ignoring changes for " + ResumeGraceSec + "s");
+                    Log("woke up; ignoring USB changes for " + ResumeGraceSec + "s");
                     settle.Stop(); settle.Start();
+                    wake.Stop(); wake.Interval = WakeCheckMs; wakeChecks = 0; wake.Start(); // both resume messages can arrive: check once
                 }
             }
             base.WndProc(ref m);
