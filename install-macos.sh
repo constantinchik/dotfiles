@@ -169,6 +169,11 @@ elif [ -z "$MACOS_SETTINGS" ]; then
     fi
 fi
 
+# Desk setup only: switches the LG monitors together with the USB switch
+if confirm_prompt "Install monitor-switch (LG monitors + USB switch desk setup)?"; then
+    "$SCRIPT_DIR/scripts/macos/monitor-switch/install.sh"
+fi
+
 # Agent skills are managed separately with GNU Stow from agent-config.
 
 echo "macOS dotfiles installation complete!"
