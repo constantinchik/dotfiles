@@ -12,13 +12,18 @@ with Windows (.NET Framework 4); nothing is downloaded. Two pieces start it:
 
 | Piece | Starts | Runs as | Does | Log |
 |---|---|---|---|---|
-| Watcher | at login, Startup-folder shortcut | you | follows USB clicks; on **shutdown** (not restart or logoff) sends the OLED to the Mac | `%USERPROFILE%\monitor-switch\log.txt` |
+| Watcher | at login, Startup-folder shortcut | you | follows USB clicks; after **wake**, takes the OLED once the Glove80/hub is back (within 60 s); on **shutdown** (not restart or logoff) sends the OLED to the Mac | `%USERPROFILE%\monitor-switch\log.txt` |
 | Power-up task `monitor-switch boot` | at boot, before login (Task Scheduler) | SYSTEM | if the Glove80/hub is at this PC, OLED to Windows; otherwise leaves it | `C:\Program Files\monitor-switch\log.txt` |
 
 The power-up task needs one admin prompt during install. It runs a copy in Program Files so
 that only admins can change the program SYSTEM runs. Restart vs shutdown is read from the
 System log (event 1074, "restart" / "power off"). Fast Startup must stay off, or the boot
 task won't run on power-up (it was off when this was set up).
+
+A USB switch click can't wake this PC from sleep: no USB hub or controller here is wake
+programmable, and devices re-plugged during sleep lose their wake permission, so the keyboard
+won't wake it either. Wake it with the power button; the OLED follows once USB is back (~15 s).
+install.ps1 only shows the admin prompt when the source changed since the last install.
 
 | Monitor | Windows | Mac |
 |---|---|---|
