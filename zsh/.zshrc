@@ -84,7 +84,11 @@ else
 fi
 
 # Zoxide - smart cd replacement
-if command -v zoxide &> /dev/null; then
+# Skipped under Claude Code: its shell snapshot keeps the cd wrapper but not chpwd_functions,
+# so zoxide's doctor warns on every cd, and a mistyped path could fuzzy-jump elsewhere.
+if [[ -n "$CLAUDECODE" ]]; then
+    :
+elif command -v zoxide &> /dev/null; then
     eval "$(zoxide init --cmd cd zsh)"
 else
     echo "Warning: zoxide not installed. Install with: brew install zoxide (macOS) or apt install zoxide (Debian/Ubuntu)"
@@ -156,3 +160,6 @@ function y() {
 	[ "$cwd" != "$PWD" ] && [ -d "$cwd" ] && builtin cd -- "$cwd"
 	rm -f -- "$tmp"
 }
+
+# opencode
+export PATH="$HOME/.opencode/bin:$PATH"
