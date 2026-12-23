@@ -1,17 +1,17 @@
-# monitor-switch
+# monitor-switch (Mac, not in use)
+
+> **Not intended to run with the current desk setup.** The Windows PC does the switching:
+> [scripts/windows/monitor-switch](../../windows/monitor-switch/README.md). This version is kept
+> for reference, `install-macos.sh` does not offer it, and its `install.sh` needs `--force`.
 
 Switches both LG monitors between the Mac and the Windows PC when the USB switch
 moves the small USB hub (Glove80). Runs on the Mac only; nothing is needed on Windows.
 
-The Windows PC has its own version that switches the OLED from the PC side, so the Mac
-needs nothing: [scripts/windows/monitor-switch](../../windows/monitor-switch/README.md). Use one
-or the other. Running both is harmless (they send the same OLED commands) but redundant.
-
-    ./scripts/macos/monitor-switch/install.sh     # build, start, start at login
+    ./scripts/macos/monitor-switch/install.sh --force     # build, start, start at login
     ~/Library/Application\ Support/monitor-switch/monitor-switch status|away|here
 
 Log: `~/Library/Application Support/monitor-switch/log.txt`.
-After editing `monitor-switch.swift`, run `install.sh` again.
+After editing `monitor-switch.swift`, run `install.sh --force` again.
 
 | Monitor | Mac | Windows |
 |---|---|---|

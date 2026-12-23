@@ -1,6 +1,14 @@
 #!/bin/bash
 # Build monitor-switch and start it at login. Safe to re-run after editing the source.
 set -euo pipefail
+
+if [ "${1:-}" != "--force" ]; then
+    echo "Not installed: monitor-switch is not intended to run on the Mac with the current desk setup."
+    echo "The Windows PC does the switching (scripts/windows/monitor-switch)."
+    echo "To install it here anyway: $0 --force"
+    exit 1
+fi
+
 SRC=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 LABEL=com.local.monitor-switch
 APP_DIR="$HOME/Library/Application Support/monitor-switch"
@@ -30,6 +38,7 @@ PLIST_END
 plutil -lint -s "$PLIST"
 
 launchctl bootout "gui/$UID/$LABEL" 2>/dev/null || true
+launchctl enable "gui/$UID/$LABEL"  # it may have been turned off with "launchctl disable"
 for _ in 1 2 3 4 5; do
     launchctl bootstrap "gui/$UID" "$PLIST" 2>/dev/null && break
     sleep 1

@@ -1,4 +1,5 @@
 // Switches the monitors' inputs when the small USB hub (Glove80) leaves/joins this Mac (USB switch click).
+// Not in use with the current desk setup: the Windows PC does the switching (see README.md).
 // Usage: monitor-switch [away|here|status]   (no argument = watch USB)
 import Foundation
 import IOKit
