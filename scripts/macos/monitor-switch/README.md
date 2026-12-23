@@ -3,6 +3,10 @@
 Switches both LG monitors between the Mac and the Windows PC when the USB switch
 moves the small USB hub (Glove80). Runs on the Mac only; nothing is needed on Windows.
 
+The Windows PC has its own version that switches the OLED from the PC side, so the Mac
+needs nothing: [scripts/windows/monitor-switch](../../windows/monitor-switch/README.md). Use one
+or the other. Running both is harmless (they send the same OLED commands) but redundant.
+
     ./scripts/macos/monitor-switch/install.sh     # build, start, start at login
     ~/Library/Application\ Support/monitor-switch/monitor-switch status|away|here
 
@@ -17,6 +21,8 @@ After editing `monitor-switch.swift`, run `install.sh` again.
 The USB-C to HDMI cable must pass DDC commands. A cable that shows up in `ioreg` as
 `BranchDeviceID` "SYNAq" (VMM7100) did not; "cHDMIb" did. A blank `status` reading means
 the monitor cannot be reached. The portrait codes are untested until its cable is replaced.
+Tests from Windows suggest it won't work anyway: the portrait (27GN800) ignored every DDC
+input command (see the Windows README).
 
 ## Manual setup on a new Mac
 

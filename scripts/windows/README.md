@@ -3,6 +3,9 @@
 > **⚠️ OBSOLETE.** The home server no longer runs on WSL — it runs on the Mac mini.
 > These scripts are kept for reference only (in case a Windows/WSL dev client is ever
 > set up) and are not part of the current setup.
+>
+> **Exception:** [`monitor-switch/`](monitor-switch/README.md) is current. It switches the LG
+> OLED's input when the USB switch moves between this PC and the Mac.
 
 This directory contains PowerShell scripts to configure Windows Terminal with your WSL dotfiles.
 
