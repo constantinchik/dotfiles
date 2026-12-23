@@ -40,9 +40,9 @@ Server-only packages overlay their shared counterparts on the Home Assistant ser
 - **`opencode-server/`** overlays `opencode/`. Only `skills/home-assistant/` differs:
   - **Client machines** (`opencode/`): Uses SSH to access Home Assistant remotely
   - **Server** (`opencode-server/`): Uses local Docker commands (no SSH)
-- **`zsh-macos-server/`** overlays the shared `zsh/.zshrc.local` to redefine the `hermes` command:
-  - **Client machines** (`zsh/.zshrc.local`): `hermes` runs `ssh -t home docker exec ... hermes-agent` (the agent runs in Docker on the mac mini)
-  - **Server** (`zsh-macos-server/.zshrc.local`): `hermes` runs `docker exec` locally against the `hermes-agent` container
+- **`zsh-macos-server/`** overlays the shared `zsh/.zshrc.local` for the `hermes` command. Hermes runs **natively** on the mac mini (not Docker):
+  - **Client machines** (`zsh/.zshrc.local`): `hermes` runs `ssh -t home ~/.local/bin/hermes …` — invokes the native agent binary on the mac mini over SSH.
+  - **Server** (`zsh-macos-server/.zshrc.local`): defines **no** wrapper (`unset -f hermes`) so the native `~/.local/bin/hermes` binary is used directly.
   - The override works because `install-macos.sh` stows `zsh` first, then `zsh-macos-server` with `--override`.
 
 When modifying skills/agents in `opencode/` or the shared `zsh/.zshrc.local`, check if the `*-server/` overlay needs a parallel update.

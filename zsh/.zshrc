@@ -134,24 +134,6 @@ for file in ~/.zshrc.{secrets,local}; do
     [[ -f "$file" ]] && source "$file"
 done
 
-# Verify critical environment variables
-check_env_vars() {
-    local missing=()
-    local vars=("GITHUB_PERSONAL_ACCESS_TOKEN")
-
-    for var in "${vars[@]}"; do
-        [[ -z "${(P)var}" ]] && missing+=("$var")
-    done
-
-    if [[ ${#missing[@]} -gt 0 ]]; then
-        echo "Warning: Missing env vars (${missing[*]}). Claude Desktop may not work."
-        echo "   Create ~/.zshrc.secrets from ~/.zshrc.secrets.template"
-    fi
-}
-
-# Run check on shell startup (optional)
-check_env_vars
-
 # yazi config
 function y() {
 	local tmp="$(mktemp -t "yazi-cwd.XXXXXX")" cwd
